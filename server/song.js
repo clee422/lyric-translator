@@ -1,6 +1,7 @@
 import { StatusCodes } from "http-status-codes";
 import { romanize as romanizeKorean } from "@romanize/korean";
 import pinyin from "chinese-to-pinyin";
+import ToJyutping from "to-jyutping";
 
 // Google Cloud Translation API romanization supported languages
 // (https://cloud.google.com/translate/docs/languages#roman)
@@ -16,7 +17,6 @@ const googleRomanizeTextSupportedLanguages = new Set([
     "sr",
     "uk",
 ]);
-const chineseLanguageCodes = new Set(["zh-CN", "zh-TW", "zh-HK", "zh-SG"]);
 
 // Returns:
 // [
@@ -41,7 +41,7 @@ export async function lyrics(req, res) {
             // Search lyrics again if synced lyrics unavailable from get endpoint
             const secondSearch = await searchLyricsAgain(queryParams, true);
             res.status(StatusCodes.OK).json(
-                secondSearch !== null ? secondSearch : fetchedLyrics
+                secondSearch !== null ? secondSearch : fetchedLyrics,
             );
         } else {
             res.status(StatusCodes.OK).json(fetchedLyrics);
@@ -101,12 +101,12 @@ export async function translate(req, res) {
         const translation = await translateContent(
             content,
             targetLanguage,
-            req.session.googleAccessToken
+            req.session.googleAccessToken,
         );
         const romanization = await romanizeContent(
             content,
             translation.detectedLanguage,
-            req.session.googleAccessToken
+            req.session.googleAccessToken,
         );
 
         const translatedContent = translation.translatedText.map(
@@ -117,7 +117,7 @@ export async function translate(req, res) {
                         ? romanization[index]
                         : undefined,
                 };
-            }
+            },
         );
 
         res.status(StatusCodes.OK).json({
@@ -140,7 +140,7 @@ async function translateContent(content, targetLanguage, accessToken) {
                 mimeType: "text/plain",
                 targetLanguageCode: targetLanguage,
             }),
-        }
+        },
     );
     const translationJson = await translationResponse.json();
 
@@ -149,7 +149,7 @@ async function translateContent(content, targetLanguage, accessToken) {
         if (detectedLanguages.has(line.detectedLanguageCode)) {
             detectedLanguages.set(
                 line.detectedLanguageCode,
-                detectedLanguages.get(line.detectedLanguageCode) + 1
+                detectedLanguages.get(line.detectedLanguageCode) + 1,
             );
         } else {
             detectedLanguages.set(line.detectedLanguageCode, 1);
@@ -189,7 +189,7 @@ async function romanizeContent(content, sourceLanguage, accessToken) {
                     contents: content,
                     sourceLanguageCode: sourceLanguage,
                 }),
-            }
+            },
         );
         const romanizeJson = await romanizeResponse.json();
 
@@ -205,9 +205,25 @@ async function romanizeContent(content, sourceLanguage, accessToken) {
 
             return romanized.charAt(0).toUpperCase() + romanized.slice(1);
         });
-    } else if (chineseLanguageCodes.has(sourceLanguage)) {
+    } else if (["zh-CN", "zh-SG", "zh-TW"].includes(sourceLanguage)) {
         return content.map((line) => {
             const romanized = pinyin(line, { keepRest: true });
+            return romanized.charAt(0).toUpperCase() + romanized.slice(1);
+        });
+    } else if (sourceLanguage === "zh-HK") {
+        return content.map((line) => {
+            const romanizedList = ToJyutping.getJyutpingList(line).map(
+                (jyutping) => {
+                    if (jyutping[1]) {
+                        // Valid Chinese character
+                        return jyutping[1] + " ";
+                    }
+                    // Not a Chinese character
+                    return jyutping[0];
+                },
+            );
+            const romanized = romanizedList.join("");
+
             return romanized.charAt(0).toUpperCase() + romanized.slice(1);
         });
     }
