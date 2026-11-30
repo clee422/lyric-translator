@@ -210,7 +210,7 @@ async function romanizeContent(content, sourceLanguage, accessToken) {
             const romanized = pinyin(line, { keepRest: true });
             return romanized.charAt(0).toUpperCase() + romanized.slice(1);
         });
-    } else if (sourceLanguage === "zh-HK") {
+    } else if (["zh-HK", "zh-TW"].includes(sourceLanguage))
         return content.map((line) => {
             const romanizedList = ToJyutping.getJyutpingList(line).map(
                 (jyutping) => {
